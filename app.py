@@ -1,11 +1,12 @@
 import logging
 import sqlite3
+from datetime import date
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 
-from src.analytics import branches, dashboard
+from src.analytics import branches, dashboard, work_date_bounds
 from src.database import DEFAULT_DB, initialize
 from src.exporter import export_xlsx
 from src.importer import DatabaseError, details, history, import_csv, import_xlsx
@@ -85,8 +86,18 @@ def main():
     try:
         branch_options = branches(DEFAULT_DB)
         start_col, end_col, branch_col = st.columns(3)
-        start = start_col.date_input("Data inicial", value=None, format="DD/MM/YYYY")
-        end = end_col.date_input("Data final", value=None, format="DD/MM/YYYY")
+        earliest, latest = work_date_bounds(DEFAULT_DB)
+        year = date.today().year
+        default_min = date(year - 10, 1, 1)
+        default_max = date(year + 10, 12, 31)
+        date_options = {
+            "value": None,
+            "format": "DD/MM/YYYY",
+            "min_value": min(default_min, earliest or default_min),
+            "max_value": max(default_max, latest or default_max),
+        }
+        start = start_col.date_input("Data inicial", **date_options)
+        end = end_col.date_input("Data final", **date_options)
         branch = branch_col.selectbox(
             "Filial", [None, *branch_options], format_func=lambda code: code or "Todas"
         )

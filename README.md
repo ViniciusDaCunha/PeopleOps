@@ -33,7 +33,7 @@ Em distribuições com Python 3.12 e pip disponíveis, mas sem `ensurepip`, crie
 
 ## Contrato e arquitetura
 
-Use CSV UTF-8 com vírgula ou XLSX com uma aba `attendance` e o cabeçalho da fixture. Use somente dados sintéticos, até 10 MiB e 10.000 linhas não vazias. Fórmulas e macros no arquivo XLSX são recusadas.
+Use CSV UTF-8 com vírgula ou XLSX com uma aba `attendance` e o cabeçalho da fixture. Use somente dados sintéticos, até 10 MiB e 10.000 linhas não vazias. Fórmulas em campos de minutos rejeitam a linha correspondente. Arquivos XLSX com macros são recusados.
 
 O Streamlit chama o importador Python, que valida cada linha e grava lote, resultados e fatos em uma única transação SQLite. Arquivos são identificados pelo SHA-256 dos bytes. Uma matrícula e data identificam um único fato imutável. O arquivo estruturalmente válido pode aceitar algumas linhas e rejeitar outras.
 

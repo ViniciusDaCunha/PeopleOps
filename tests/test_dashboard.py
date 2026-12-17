@@ -1,6 +1,7 @@
 from datetime import date
 
 import pytest
+from streamlit.testing.v1 import AppTest
 
 from src.analytics import dashboard
 from src.database import ROOT, initialize
@@ -58,3 +59,17 @@ def test_zero_and_inverted_dates(database):
     assert rows[0]["absence_rate"] is None and rows[0]["overtime_hours"] == 0.5
     with pytest.raises(ValueError, match="data inicial"):
         dashboard(database, date(2026, 3, 1), date(2026, 1, 31))
+
+
+def test_date_widgets_cover_persisted_dates(database, monkeypatch):
+    monkeypatch.setattr("src.database.DEFAULT_DB", database)
+    import_csv(database, HEADER + (
+        b"E001,2000-01-01,480,480,0,0\n"
+        b"E002,2070-01-01,480,420,60,0\n"
+    ), "bounds.csv")
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
+    assert not app.exception
+    for widget in app.date_input:
+        assert widget.value is None
+        assert widget.proto.min <= "2000/01/01"
+        assert widget.proto.max >= "2070/01/01"

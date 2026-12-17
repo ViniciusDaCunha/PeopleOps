@@ -45,6 +45,16 @@ def monthly_series(db, params):
     return series
 
 
+def work_date_bounds(path):
+    with connect(path) as db:
+        earliest, latest = db.execute(
+            "SELECT MIN(work_date), MAX(work_date) FROM attendance"
+        ).fetchone()
+    if earliest is None:
+        return None, None
+    return date.fromisoformat(earliest), date.fromisoformat(latest)
+
+
 def branches(path):
     with connect(path) as db:
         return [row["code"] for row in db.execute("SELECT code FROM branches ORDER BY code")]

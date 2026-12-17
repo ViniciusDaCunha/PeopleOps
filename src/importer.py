@@ -9,12 +9,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import monotonic
 from zipfile import BadZipFile, ZipFile
+from zlib import error as DecompressionError
 
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
 from src.database import connect
-from src.validators import FIELDS, InvalidInput, normalize, normalize_date
+from src.validators import FIELDS, MINUTES, InvalidInput, normalize, normalize_date
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 10_000
@@ -88,11 +89,17 @@ def parse_csv(payload):
 
 def sheet_records(sheet):
     sheet.reset_dimensions()
+    minute_columns = set()
     for number, cells in enumerate(sheet.iter_rows(), start=1):
-        if any(cell.data_type == "f" for cell in cells):
+        if any(cell.data_type == "f" and index not in minute_columns
+               for index, cell in enumerate(cells)):
             raise InvalidInput("INVALID_FILE", number)
         values = [cell.value for cell in cells]
-        if number > 1 and len(values) < len(FIELDS):
+        while values and (values[-1] is None or values[-1] == ""):
+            values.pop()
+        if number == 1:
+            minute_columns = {index for index, value in enumerate(values) if value in MINUTES}
+        else:
             values.extend([None] * (len(FIELDS) - len(values)))
         yield number, values
 
@@ -107,7 +114,7 @@ def parse_xlsx(payload):
             if (any(name.endswith("vbaproject.bin") for name in names)
                     or b"macroenabled" in types or b"vbaproject" in types):
                 raise InvalidInput("INVALID_FILE")
-        workbook = load_workbook(io.BytesIO(payload), read_only=True, keep_links=False)
+        workbook = load_workbook(io.BytesIO(payload), read_only=True, data_only=False, keep_links=False)
         try:
             if workbook.sheetnames != ["attendance"]:
                 raise InvalidInput("INVALID_FILE")
@@ -116,7 +123,10 @@ def parse_xlsx(payload):
             workbook.close()
     except InvalidInput:
         raise
-    except (OSError, ValueError, KeyError, TypeError, SyntaxError, BadZipFile, InvalidFileException):
+    except (
+        OSError, ValueError, KeyError, TypeError, SyntaxError,
+        BadZipFile, DecompressionError, InvalidFileException,
+    ):
         raise InvalidInput("INVALID_FILE") from None
 
 

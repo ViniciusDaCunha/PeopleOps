@@ -1,9 +1,13 @@
 import io
 import sqlite3
 from datetime import datetime
+from struct import unpack_from
+from zipfile import ZipFile
+from zlib import error as DecompressionError
 
 import pytest
 from openpyxl import Workbook
+from openpyxl.styles import Font
 
 from src.analytics import metrics
 from src.database import ROOT, connect, initialize
@@ -21,11 +25,14 @@ def database(tmp_path):
     return path
 
 
-def workbook(rows, title="attendance"):
+def workbook(rows, title="attendance", *, styled_extra=False):
     book = Workbook()
     book.active.title = title
     for row in [FIELDS, *rows]:
         book.active.append(row)
+    if styled_extra:
+        for address in ("G1", "G2"):
+            book.active[address].font = Font(bold=True)
     stream = io.BytesIO()
     book.save(stream)
     return stream.getvalue()
@@ -96,13 +103,77 @@ def test_xlsx_matches_csv(database, tmp_path):
 
 @pytest.mark.parametrize("bad", [
     b"not a workbook",
-    workbook([("E001", "2026-11-03", 480, "=480", 0, 0)]),
+    workbook([("=1+1", "2026-11-03", 480, 480, 0, 0)]),
     workbook([], title="wrong"),
 ])
 def test_invalid_xlsx_creates_no_batch(database, bad):
     with pytest.raises(InvalidInput, match="INVALID_FILE"):
         import_xlsx(database, bad, "invalid.xlsx")
     assert history(database) == []
+
+
+def test_xlsx_formula_minutes_reject_only_affected_row(database):
+    payload = workbook([
+        ("E001", "2026-11-03", 480, 510, 0, 30),
+        (),
+        ("E002", "2026-11-03", 480, "=480", 0, 0),
+    ])
+    result = import_xlsx(database, payload, "formula.xlsx")
+    assert result["status"] == "COMPLETED_WITH_REJECTIONS"
+    assert (result["total"], result["accepted"], result["rejected"]) == (2, 1, 1)
+    rows = details(database, result["id"])
+    assert [(r["row_number"], r["outcome"], r["reason_code"]) for r in rows] == [
+        (2, "ACCEPTED", None), (4, "REJECTED", "INVALID_MINUTES"),
+    ]
+    assert rows[1]["attendance_id"] is None
+    assert import_xlsx(database, payload, "replay.xlsx") == {**result, "replay": True}
+    assert metrics(database)[0]["records"] == 1
+
+
+def test_xlsx_ignores_styled_extra_cells_and_keeps_missing_fields(database):
+    payload = workbook([
+        ("E001", "2026-11-03", 480, 510, 0, 30),
+        (),
+        ("E002", "2026-11-03", 480, 480, 0, None),
+    ], styled_extra=True)
+    result = import_xlsx(database, payload, "styled.xlsx")
+    assert (result["accepted"], result["rejected"]) == (1, 1)
+    rows = details(database, result["id"])
+    assert [(r["row_number"], r["reason_code"]) for r in rows] == [
+        (2, None), (4, "MISSING_FIELD"),
+    ]
+
+
+def test_xlsx_extra_value_is_structural_error(database):
+    payload = workbook([("E001", "2026-11-03", 480, 480, 0, 0, 0)], styled_extra=True)
+    with pytest.raises(InvalidInput, match="INVALID_FILE"):
+        import_xlsx(database, payload, "extra.xlsx")
+    assert history(database) == []
+    assert metrics(database) == []
+    assert details(database, 1) == []
+
+
+def damaged_workbook(payload):
+    data = bytearray(payload)
+    with ZipFile(io.BytesIO(data)) as archive:
+        member = archive.getinfo("xl/worksheets/sheet1.xml")
+    name_size, extra_size = unpack_from("<HH", data, member.header_offset + 26)
+    compressed_start = member.header_offset + 30 + name_size + extra_size
+    # BTYPE 3 is reserved in DEFLATE and triggers a decompression error.
+    data[compressed_start] = 0b111
+    return bytes(data)
+
+
+def test_xlsx_decompression_error_preserves_database(database):
+    batch = import_csv(database, MIXED, "existing.csv")["id"]
+    before = history(database), metrics(database), details(database, batch)
+    payload = damaged_workbook(workbook([("E001", "2026-11-04", 480, 480, 0, 0)]))
+    with ZipFile(io.BytesIO(payload)) as archive, pytest.raises(DecompressionError):
+        archive.read("xl/worksheets/sheet1.xml")
+    with pytest.raises(InvalidInput, match="INVALID_FILE"):
+        import_xlsx(database, payload, "damaged.xlsx")
+    assert (history(database), metrics(database), details(database, batch)) == before
+    assert details(database, batch + 1) == []
 
 
 def test_rollback_after_first_result(database):

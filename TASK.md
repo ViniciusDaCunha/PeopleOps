@@ -292,3 +292,11 @@ Ambiente da carga e da verificação local: Ubuntu 24.04 x86_64, Intel Core i3-1
 Verificações locais: instalação em venv novo com `python3.12 -m venv --without-pip`, bootstrap de pip, `python -m pip install -r requirements.txt`, `python -m pip check`, `python -m pytest -q`, `python -m ruff check .` e `git diff --check`. O smoke iniciou o Streamlit, fez upload, selecionou B e o lote de qualidade, baixou o XLSX e inspecionou o banco com `PRAGMA foreign_key_check`.
 
 A migração foi exercitada com o schema real do commit `9d76d1e`: preservou o fato 42, seu lote 9 e as FKs, e uma nova importação gerou resultados por linha. Os lotes legados aparecem sem a numeração original, que não foi capturada na primeira fatia. A revisão de exportação corrigiu a escrita de texto de diagnóstico inválido para XML, preservando o motivo de rejeição.
+
+### Correções do review da candidata
+
+As correções foram verificadas no diff local da branch `peopleops-mvp-candidate` sobre `9ff85ea`, comparado também com `main`. As regressões reproduziram os quatro achados antes da alteração. Os cinco casos focados passaram após a correção, assim como a suíte completa com 54 testes, Ruff e a checagem de espaços do Git.
+
+No smoke com Chromium 153.0.8010.12 e SQLite temporário, o XLSX com formatação na coluna G e fórmula em minutos produziu duas linhas aceitas e uma rejeição `INVALID_MINUTES` na linha 5. Os campos de data permitiram recortes inclusivos em 2000-01-01 e 2070-01-01. O XLSX baixado para o primeiro recorte continha somente o fato da filial A, com 6,25% de absenteísmo, em concordância com o SQL. Um XLSX com membro comprimido danificado exibiu a mensagem de arquivo inválido e preservou o estado de um lote, dois fatos e três resultados, sem violações de chaves estrangeiras.
+
+Comandos finais locais com exit code 0: `.venv/bin/python -m pytest -q`, `.venv/bin/python -m ruff check .`, `git diff --check` e `git diff main --check`. O CI remoto da candidata segue pendente.
