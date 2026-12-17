@@ -1,0 +1,3 @@
+employee_code,work_date,scheduled_minutes,worked_minutes,absence_minutes,overtime_minutes
+E001,2026-11-03,480,510,0,30
+E002,2026-11-03,480,420,60,0
