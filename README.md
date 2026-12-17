@@ -1,6 +1,8 @@
 # PeopleOps
 
-PeopleOps consolida registros sintéticos de jornada de filiais fictícias em um SQLite local. A primeira fatia importa CSV e mostra horas previstas, trabalhadas, ausências, extras e absenteísmo observado por filial e no total.
+PeopleOps consolida registros sintéticos de jornada de filiais fictícias em um SQLite local. O fluxo importa CSV ou XLSX, concilia o resultado por linha e exporta a jornada filtrada com os indicadores e, opcionalmente, a qualidade de um lote.
+
+![Dashboard do PeopleOps com dados da fixture sintética](docs/dashboard.png)
 
 ## Executar com Python 3.12
 
@@ -20,15 +22,24 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Abra a URL local indicada pelo Streamlit e importe `data/jornada.csv`. A aplicação inicializa o banco `peopleops.sqlite3` com duas filiais e três matrículas sintéticas. Na primeira importação, confira dois registros, 0,50 h extra e 6,25% de absenteísmo no total. As taxas esperadas de A e B são 0,00% e 12,50%. Ao importar novamente, a aplicação recusa a repetição e mantém os totais.
+Abra a URL local indicada pelo Streamlit. A aplicação inicializa `peopleops.sqlite3` com duas filiais e três matrículas sintéticas. Use um banco novo para reproduzir este cenário.
+
+1. Importe `data/jornada-mista.csv`. Confira 7 linhas, 2 aceitas, 1 duplicada e 4 rejeitadas.
+2. Consulte o lote no histórico e repita a importação. O mesmo lote reaparece com os mesmos totais.
+3. Confira 0,50 h extra e 6,25% de absenteísmo no total. Filtre pela filial B para obter 12,50% e um registro.
+4. Selecione o lote no relatório de qualidade, prepare o XLSX e baixe o arquivo. As abas `Resumo` e `Registros` seguem o filtro selecionado. A aba `Qualidade` descreve o lote inteiro.
 
 Em distribuições com Python 3.12 e pip disponíveis, mas sem `ensurepip`, crie o ambiente com `python3.12 -m venv --without-pip .venv` e use `python3.12 -m pip --python .venv install pip` antes de ativá-lo.
 
 ## Contrato e arquitetura
 
-O Streamlit recebe CSV UTF-8 com vírgula e o cabeçalho da fixture. O importador valida os dados em Python e grava lote e fatos juntos no SQLite. A interface lê as agregações de `sql/metrics.sql`. O absenteísmo usa a razão das somas sobre os registros observados e aparece como N/D quando indefinido.
+Use CSV UTF-8 com vírgula ou XLSX com uma aba `attendance` e o cabeçalho da fixture. Use somente dados sintéticos, até 10 MiB e 10.000 linhas não vazias. Fórmulas e macros no arquivo XLSX são recusadas.
 
-Uma linha inválida, duplicata ou conflito recusa o arquivo inteiro nesta fatia. Use somente dados sintéticos, até 10 MiB e 10.000 linhas não vazias. A demonstração roda na máquina do operador.
+O Streamlit chama o importador Python, que valida cada linha e grava lote, resultados e fatos em uma única transação SQLite. Arquivos são identificados pelo SHA-256 dos bytes. Uma matrícula e data identificam um único fato imutável. O arquivo estruturalmente válido pode aceitar algumas linhas e rejeitar outras.
+
+As consultas de `sql/filtered.sql` e `sql/metrics.sql` são compartilhadas entre dashboard e exportação. O absenteísmo é a razão das somas sobre os registros observados. Taxas indefinidas aparecem como N/D e meses sem dados permanecem como lacunas. A cobertura descreve cadastros e ocorrências observadas, sem um calendário esperado.
+
+O banco da primeira fatia migra automaticamente para o schema 2, preservando os fatos e seus lotes. Esses lotes anteriores continuam consultáveis com suas contagens, mas sem detalhe por linha. A aplicação é local e usa cadastro fixo. Correções de jornada e histórico de transferências ficam fora do MVP.
 
 ## Verificar
 
@@ -37,4 +48,4 @@ python -m ruff check .
 python -m pytest -q
 ```
 
-Os testes usam SQLite temporário. Para verificar a interface, use um banco de demonstração novo, confira o estado inicial, importe a fixture e repita a importação. Compare o resultado com o oráculo da TASK-01 e inspecione lote, fatos e vínculos no SQLite. Registre revisão candidata, ambiente, comandos, resultados e gates pendentes. O workflow GitHub Actions exige execução remota para comprovar seu resultado.
+Os testes usam SQLite temporário. O workflow em `.github/workflows/ci.yml` instala as dependências e roda Ruff e Pytest no Python 3.12. Consulte [TASK.md](TASK.md) para as evidências do smoke, da carga sintética e do CI.

@@ -1,7 +1,7 @@
 # PeopleOps — TASK.md
 
 > Plano de execução do MVP · v0.1 · 15/12/2026
-> D-01 a D-06 aprovadas pelo responsável. TASK-01 implementada e verificada localmente, com aceite bloqueado pelo CI remoto.
+> D-01 a D-06 aprovadas. TASK-01 aceita pelo responsável. Resultados das fatias seguintes no §8.
 > Objetivo: entregar um projeto de portfólio reproduzível em Python e SQL, não uma plataforma de RH de produção.
 
 ## 0. Instruções de execução
@@ -32,10 +32,10 @@ L1 — execução local, um operador, dados sintéticos. Persistência exige con
 
 | ID | Entrega | Dependência | Status |
 |---|---|---|---|
-| TASK-01 | Primeira fatia CSV → SQLite → indicador Streamlit | D-01 a D-04 aprovadas | BLOCKED (CI remoto) |
-| TASK-02 | Importação confiável, histórico e XLSX | TASK-01 aceita | PENDING |
-| TASK-03 | Indicadores SQL e dashboard | TASK-02 aceita; D-05 aprovada | PENDING |
-| TASK-04 | Exportação e release de portfólio | TASK-03 aceita; D-06 aprovada | PENDING |
+| TASK-01 | Primeira fatia CSV → SQLite → indicador Streamlit | D-01 a D-04 aprovadas | DONE |
+| TASK-02 | Importação confiável, histórico e XLSX | TASK-01 aceita | VERIFYING |
+| TASK-03 | Indicadores SQL e dashboard | TASK-02 aceita; D-05 aprovada | VERIFYING |
+| TASK-04 | Exportação e release de portfólio | TASK-03 aceita; D-06 aprovada | VERIFYING |
 
 Estados de tarefa: PENDING, BLOCKED, READY, IN_PROGRESS, VERIFYING, DONE. Resultados de verificação: PASS, FAIL, BLOCKED, NOT_RUN. Os resultados de implementação e verificação estão no §7. Não há necessidade de paralelizar as tarefas.
 
@@ -254,7 +254,7 @@ Aceite humano / próximo passo:
 
 ## 7. Registro de verificação da TASK-01
 
-**Status: BLOCKED.** O diretório foi inicializado como repositório local. Sem remoto configurado, a execução do GitHub Actions no candidato e a confirmação de proteção de branch permanecem pendentes. A próxima fatia depende do aceite da TASK-01.
+**Status: DONE.** O CI passou no commit `9d76d1e` e o responsável aceitou as evidências. [Execução do GitHub Actions](https://github.com/ViniciusDaCunha/PeopleOps/actions/runs/50146090412)
 
 D-01 a D-06 aprovadas pelo responsável e registradas no escopo canônico. A política temporária da TASK-01 recusa integralmente entradas inválidas, duplicatas e conflitos. O lote persiste a origem dos fatos aceitos. O resultado por linha e a devolução do lote original entram na TASK-02. O parser da fatia usa a biblioteca padrão para preservar os textos do CSV e a numeração física.
 
@@ -262,7 +262,7 @@ Verificação local sobre o diff da TASK-01 em Ubuntu 24.04, Python 3.12.3, SQLi
 
 | Critério | Resultado | Evidência |
 |---|---|---|
-| AC-01.1 | BLOCKED | Instalação em venv limpo, execução local, lint e testes passaram. GitHub Actions remoto pendente. |
+| AC-01.1 | PASS | Instalação em venv limpo, execução local, lint e testes passaram. CI remoto passou no commit 9d76d1e. |
 | AC-01.2 | PASS | Upload real da fixture no Chromium. SQLite confirmou dois fatos com minutos 480/510/0/30 e 480/420/60/0, ambos no lote 1. A interface exibiu 0,50 h extra e 6,25% no total, 0,00% em A e 12,50% em B. |
 | AC-01.3 | PASS | Casos isolados de linha inválida depois de uma válida, matrícula desconhecida e duplicata. Cada caso verificou zero fatos e zero lotes. |
 | AC-01.4 | PASS | SQLite rejeitou FK órfã, lote inexistente, valor negativo, fração, estouro de faixa, data impossível, relações inconsistentes e chave duplicada. |
@@ -272,3 +272,23 @@ Verificação local sobre o diff da TASK-01 em Ubuntu 24.04, Python 3.12.3, SQLi
 - `.venv/bin/python -m pytest -q` e `.venv/bin/python -m ruff check .`. Exit code 0, 33 testes passaram e o Ruff não reportou erros.
 - `python -m streamlit run app.py --server.port=18501 --server.headless=true` em cópia temporária. Health HTTP 200, estado vazio com N/D, upload e replay pelo Chromium. O script de smoke saiu com código 0 após comparar a tabela e rodar `PRAGMA foreign_key_check` sem violações.
 - A revisão da implementação conferiu o limite da transação, o tratamento de replay, os vínculos, a parametrização e a taxa SQL. Um trigger de teste provocou falha após o primeiro fato e verificou rollback de fatos e lote, seguido de retry seguro.
+
+## 8. Verificação das TASK-02 a TASK-04
+
+O responsável aceitou a TASK-01 e autorizou a execução em fila das três fatias com revisão consolidada ao final. A verificação abaixo foi executada com dados sintéticos e SQLite temporário.
+
+| Critérios | Resultado | Evidência |
+|---|---|---|
+| AC-02.1–02.4 | PASS | A fixture mista produziu 7 linhas, 2 aceitas, 1 duplicada e 4 rejeitadas. O teste verificou os vínculos, motivos, ordem das linhas, replay binário renomeado e conflitos internos e externos. |
+| AC-02.5–02.6 | PASS | Falha injetada após escrita reverteu lote, fatos e resultados. CSV e XLSX equivalentes produziram as mesmas métricas. O Chromium importou XLSX, abriu o histórico e confirmou replay com o mesmo lote. |
+| AC-03.1–03.6 | PASS | SQLite verificou limites inclusivos, filtros combinados, razão ponderada de 10% com jornadas distintas, denominador zero e mês sem dados. O Chromium verificou estado vazio, cobertura e a taxa de 12,50% para B. Após o smoke ainda havia dois fatos, um lote e sete resultados. |
+| AC-04.1–04.3 | PASS | O XLSX baixado no Chromium foi reaberto com OpenPyXL. A aba Registros tinha somente E002 em B, o resumo tinha 12,50% e a qualidade conciliava 7/2/1/4. O teste de integração verificou a célula de texto com aparência de fórmula. |
+| AC-04.4 | PASS | CSV de 290.090 bytes, com E001 em 10.000 datas consecutivas desde 2000-01-01, 480 min previstos, 450 trabalhados e 30 de ausência por dia. Em 0,468 s, foram aceitas 10.000 linhas, sem duplicatas ou rejeições, com 80.000 h previstas, 75.000 trabalhadas, 5.000 de ausência e taxa de 6,25%. |
+| AC-04.5 | VERIFYING | Instalação limpa, lint, testes e smoke locais verificados. CI da revisão candidata a confirmar. |
+| AC-04.6 | PASS | README atualizado e screenshot real do dashboard incluído. A reprodução automatizada do roteiro usou ambiente isolado. |
+
+Ambiente da carga e da verificação local: Ubuntu 24.04 x86_64, Intel Core i3-1005G1, Python 3.12.3, SQLite 3.45.1, Streamlit 1.52.2 e Chromium 153.0.8010.12. As 10.000 linhas foram geradas em memória e o tempo mediu apenas a importação, já com o schema e seed preparados.
+
+Verificações locais: instalação em venv novo com `python3.12 -m venv --without-pip`, bootstrap de pip, `python -m pip install -r requirements.txt`, `python -m pip check`, `python -m pytest -q`, `python -m ruff check .` e `git diff --check`. O smoke iniciou o Streamlit, fez upload, selecionou B e o lote de qualidade, baixou o XLSX e inspecionou o banco com `PRAGMA foreign_key_check`.
+
+A migração foi exercitada com o schema real do commit `9d76d1e`: preservou o fato 42, seu lote 9 e as FKs, e uma nova importação gerou resultados por linha. Os lotes legados aparecem sem a numeração original, que não foi capturada na primeira fatia. A revisão de exportação corrigiu a escrita de texto de diagnóstico inválido para XML, preservando o motivo de rejeição.
