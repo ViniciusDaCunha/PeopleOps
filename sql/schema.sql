@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS import_logs (
     file_hash TEXT NOT NULL UNIQUE,
     filename TEXT NOT NULL,
     imported_at TEXT NOT NULL,
-    status TEXT NOT NULL CHECK (status = 'COMPLETED')
+    status TEXT NOT NULL CHECK (status IN ('COMPLETED', 'COMPLETED_WITH_REJECTIONS'))
 );
 CREATE TABLE IF NOT EXISTS attendance (
     id INTEGER PRIMARY KEY,
@@ -41,4 +41,16 @@ CREATE TABLE IF NOT EXISTS attendance (
     CHECK (overtime_minutes <= worked_minutes),
     CHECK (worked_minutes = scheduled_minutes - absence_minutes + overtime_minutes)
 );
-PRAGMA user_version = 1;
+CREATE TABLE IF NOT EXISTS import_results (
+    import_id INTEGER NOT NULL REFERENCES import_logs(id),
+    row_number INTEGER NOT NULL CHECK (typeof(row_number) = 'integer' AND row_number >= 2),
+    outcome TEXT NOT NULL CHECK (outcome IN ('ACCEPTED', 'DUPLICATE', 'REJECTED')),
+    reason_code TEXT,
+    employee_code TEXT,
+    work_date TEXT,
+    attendance_id INTEGER REFERENCES attendance(id),
+    PRIMARY KEY (import_id, row_number),
+    CHECK ((outcome = 'REJECTED') = (attendance_id IS NULL)),
+    CHECK ((outcome = 'ACCEPTED') = (reason_code IS NULL))
+);
+PRAGMA user_version = 2;
